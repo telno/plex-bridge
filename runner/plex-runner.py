@@ -94,6 +94,20 @@ def check_args(argv):
         if a.startswith("/") and not under(a, READ_ROOTS): return "path not allowed: " + a[:120]
     return None
 
+def map_container_paths(argv):
+    """Plex passes some absolute container paths (e.g. the loudness/detection output
+    /transcode/Transcode/Detection/<uuid>). The shared dir is /transcode in the container but TRANSCODE on the
+    host, so translate such arguments. A path that would escape the host transcode dir is left as is (and then
+    rejected by check_args)."""
+    if not isinstance(argv, list): return argv, 0
+    root, out, n = os.path.realpath(TRANSCODE), [], 0
+    for a in argv:
+        if isinstance(a, str) and (a == "/transcode" or a.startswith("/transcode/")) and "\0" not in a:
+            host = os.path.join(TRANSCODE, a[len("/transcode/"):]) if a != "/transcode" else TRANSCODE
+            if under(host, [root]): a, n = host, n + 1
+        out.append(a)
+    return out, n
+
 DECODER_MAP = {"aac_lc": "aac", "aac_main": "aac", "aac_ltp": "aac", "aac_he": "aac", "aac_he_v2": "aac"}
 
 def map_decoders(argv):
@@ -312,7 +326,8 @@ class H(BaseHTTPRequestHandler):
         except Exception: return self._deny(400, "bad request")
         argv0, env_in = body.get("argv"), body.get("env") or {}
         cwd_container = body.get("cwd"); cwd = map_cwd(cwd_container)
-        err = check_args(argv0)
+        argv_host, n_cpaths = map_container_paths(argv0)
+        err = check_args(argv_host)
         if err:
             log("REJECT: " + err)
             event("reject", reason=err, argv=[redact(a) for a in (argv0 if isinstance(argv0, list) else [])][:80])
@@ -328,12 +343,13 @@ class H(BaseHTTPRequestHandler):
             rec["session"] = next((m.group(1) for a in argv0 for m in [SESSION_RE.search(a)] if m), None)
             rec["env_keys_in"] = sorted(env_in.keys()); rec["env_keys_passed"] = sorted(env.keys())
 
-            argv, transforms = list(argv0), []
+            argv, transforms = list(argv_host), []
+            if n_cpaths: transforms.append("container-path:/transcode->host(%d)" % n_cpaths)
             def relay(a):
                 m = MANIFEST_URL.match(a)
                 return "http://127.0.0.1:%d/relay/%s/%s" % (PORT, jobid, m.group(2)) if (m and tok) else a
             argv = [relay(a) for a in argv]
-            if argv != list(argv0): transforms.append("manifest->relay")
+            if argv != list(argv_host): transforms.append("manifest->relay")
             argv, dec = map_decoders(argv)
             if dec: transforms.append("decoder-map:" + ",".join(dec))
             argv, hw = use_hw_encoder(argv)

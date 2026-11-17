@@ -20,6 +20,22 @@ _spec = importlib.util.spec_from_file_location("plex_runner", os.path.join(HERE,
 R = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(R)
 
 
+class ContainerPaths(unittest.TestCase):
+    def test_detection_output_mapped_and_allowed(self):
+        a = ["-i", _media[0] + "/x.mkv", "-f", "flac", "/transcode/Transcode/Detection/abc"]
+        out, n = R.map_container_paths(a)
+        self.assertEqual(n, 1); self.assertEqual(out[-1], os.path.join(R.TRANSCODE, "Transcode/Detection/abc"))
+        self.assertIsNone(R.check_args(out))
+
+    def test_escape_not_mapped_and_rejected(self):
+        a = ["/transcode/../etc/passwd"]
+        out, n = R.map_container_paths(a)
+        self.assertEqual((out, n), (a, 0)); self.assertIsNotNone(R.check_args(out))
+
+    def test_unmapped_container_path_still_rejected(self):
+        self.assertIsNotNone(R.check_args(["/config/secret"]))
+
+
 class Decoders(unittest.TestCase):
     def test_aac_lc_mapped_before_input_only(self):
         a = "-codec:0 h264 -codec:1 aac_lc -i F -codec:1 aac_lc".split()

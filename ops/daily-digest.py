@@ -23,7 +23,8 @@ BENIGN_PMS = re.compile(r"Error muxing a packet|failed to rename file|Error subm
                         r"Invalid library metadata ID|UltraBlurProcessor|Could not find job|Nothing was written into output|"
                         r"NAT: PMP|Promise destroyed without handling|Error while filtering: Generic error|"
                         r"Error muxing|No such file or directory|non-existing PPS|decode_slice_header error|no frame!|SPS unavailable|"
-                        r"error while decoding MB|concealing \d+ DC", re.I)   # ffmpeg decode noise from damaged / mid-stream TS captures
+                        r"error while decoding MB|concealing \d+ DC|"
+                        r"ClientProfileExtra: missing or invalid type parameter", re.I)   # ffmpeg decode noise from damaged / mid-stream TS captures
 
 
 def run(cmd, timeout=30):

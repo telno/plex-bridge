@@ -9,7 +9,7 @@ because something looked wrong. Your job: find out why, fix what can be fixed sa
 1. Read the digest. For each failed job / fallback / reject / relay problem / unexpected Plex error, drill in:
    `python3 runner/summarize-log.py --last 5`, `--job <id>` (full record incl. `argv_original`, `argv_final`,
    `argv_diff`, `output_tail`), `--rejects`; `transcode/stub-calls.log` (what Plex asked for, before translation);
-   `runner/logs/runner.log`; `docker logs --since 24h plex`. Plex runs the transcoder at `-loglevel quiet`, so a
+   `runner/logs/runner.log`; `docker logs --since 96h plex (the digest window may span several days)`. Plex runs the transcoder at `-loglevel quiet`, so a
    failing job often printed nothing: replay it from `argv_final` with `-loglevel error`, a local manifest
    name (`-manifest_name manifest.mpd`), no `-progressurl`, `-t 6`, working directory a NEW scratch directory
    named `@PROJECT@/transcode/review-<YYYYMMDD>` (create it with `mkdir -p` and an absolute path; the

@@ -2,6 +2,9 @@
 # Daily review of the Plex bridge: deterministic digest -> (only if something is wrong) headless Claude review
 # that may fix and commit -> dated report in reports/ -> macOS notification (+ optional mail).
 #
+# Schedule: launchd fires this daily at 04:17 with --scheduled; the review itself only runs once REVIEW_EVERY_HOURS
+#      (default 70, i.e. every 3rd day) have passed since the last completed review (reports/.cursor). Run without
+#      --scheduled (or with FORCE_REVIEW=1) to bypass that. A skipped/usage-limited review is retried the next day.
 # Env: FORCE_REVIEW=1  run the Claude step even if the digest is clean
 #      DRY_RUN=1       print the claude command instead of running it
 #      PLEX_REVIEW_MODEL=sonnet   model for the Claude step (default sonnet: lighter on subscription limits)
@@ -18,6 +21,17 @@ TOKEN_FILE="$HOME/.claude/unattended-oauth-token"
 D="$(date +%F)"; R="$P/reports"; mkdir -p "$R"
 DIG_JSON="$R/$D.digest.json"; DIG_MD="$R/$D.digest.md"; REPORT="$R/$D.md"; COUT="$R/$D.claude.txt"; CERR="$R/$D.claude.err"
 LOCK="$R/.lock"
+if [ "${1:-}" = "--scheduled" ] && [ -z "${FORCE_REVIEW:-}" ]; then
+  python3 - "$R/.cursor" "${REVIEW_EVERY_HOURS:-70}" <<'PY' || exit 0
+import sys
+from datetime import datetime, timedelta
+try:
+    c = datetime.fromisoformat(open(sys.argv[1]).read().strip()).astimezone()
+    sys.exit(1 if datetime.now().astimezone() - c < timedelta(hours=float(sys.argv[2])) else 0)
+except Exception:
+    sys.exit(0)  # no/invalid cursor: run
+PY
+fi
 if ! mkdir "$LOCK" 2>/dev/null; then echo "another review is running"; exit 0; fi
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 

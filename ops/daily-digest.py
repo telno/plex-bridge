@@ -3,7 +3,7 @@
 
   daily-digest.py [--hours N | --since ISO] [--json PATH] [--markdown PATH]
 
-Window default: since reports/.cursor (the end of the previous review), at most 72 h back; otherwise 24 h.
+Window default: since reports/.cursor (the end of the previous review), at most 96 h back; otherwise 24 h.
 Exit status: 0 = clean, 10 = anomalies found (see "reasons"), 2 = the digest itself failed.
 Deterministic and cheap: used as the gate so the Claude review only runs when there is something to look at.
 """
@@ -38,7 +38,7 @@ def window(args):
     if args.hours: return now - timedelta(hours=args.hours), now
     try:
         c = datetime.fromisoformat(open(CURSOR).read().strip()).astimezone()
-        if now - timedelta(hours=72) <= c <= now: return c, now
+        if now - timedelta(hours=96) <= c <= now: return c, now
     except Exception: pass
     return now - timedelta(hours=24), now
 

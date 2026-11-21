@@ -97,6 +97,6 @@ render local.plex-ipbridge; echo "installed plex-ipbridge (listens on :32400; lo
 
 if [ "${1:-}" = "--daily-review" ]; then
   [ -f ops/mail.conf ] || { cp ops/mail.conf.example ops/mail.conf; chmod 600 ops/mail.conf; echo "created ops/mail.conf: edit MAIL_TO / MAIL_FROM to enable email reports"; }
-  render local.plex-daily-review; echo "installed the nightly review (04:17). See README: it needs 'claude setup-token' for the automated fix step."
+  render local.plex-daily-review; echo "installed the review (04:17 trigger, runs every 3rd day). See README: it needs 'claude setup-token' for the automated fix step."
 fi
 echo "Next: ./seed-config.sh (one-time config copy), then: docker compose up -d --build"

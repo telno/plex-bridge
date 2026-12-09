@@ -98,6 +98,12 @@ class MinSize(unittest.TestCase):
 
 
 class Fallback(unittest.TestCase):
+    def test_fallback_skipped_when_cwd_gone(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertTrue(R.should_fallback(1, 254, True, [], 3.0, d))
+            self.assertFalse(R.should_fallback(1, 254, True, [], 3.0, os.path.join(d, "gone")))
+            self.assertFalse(R.should_fallback(2, 254, True, [], 3.0, d))
+
     def test_software_fallback_removes_hwaccel_and_allows_sw(self):
         a = "-codec:0 h264 -hwaccel videotoolbox -i F -codec:0 h264_videotoolbox -allow_sw 0".split()
         self.assertEqual(R.software_fallback(a), "-codec:0 h264 -i F -codec:0 h264_videotoolbox -allow_sw 1".split())

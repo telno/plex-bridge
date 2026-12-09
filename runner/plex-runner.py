@@ -190,6 +190,11 @@ def software_fallback(argv):
         out.append(argv[i]); i += 1
     return out
 
+def should_fallback(attempt, code, accel, killed_by, elapsed, cwd):
+    """Retry with software only after a fast hw failure, and only if Plex's session dir still exists
+    (Plex removes it when it abandons the session; Popen(cwd=...) would then raise FileNotFoundError)."""
+    return attempt == 1 and code != 0 and accel and not killed_by and elapsed < 15 and os.path.isdir(cwd)
+
 def summarize(argv):
     """Compact description of what a command line does: input decoders and output encoders per stream."""
     try: first_in = argv.index("-i")
@@ -424,7 +429,7 @@ class H(BaseHTTPRequestHandler):
                     code = os.waitstatus_to_exitcode(status); proc.returncode = code
                     attempts.append({"attempt": attempt, "exit": code, "wall_s": round(time.time() - t_a, 2)})
                     accel = ("-hwaccel" in cur) or ("-allow_sw" in cur)
-                    if attempt == 1 and code != 0 and accel and not killed_by and (time.time() - t_a) < 15:
+                    if should_fallback(attempt, code, accel, killed_by, time.time() - t_a, cwd):
                         cur = software_fallback(cur)
                         transforms.append("fallback:software(attempt1 exit=%s)" % code)
                         log("FALLBACK job=%s attempt1 exit=%s after %.1fs; retrying with software" % (jobid, code, time.time() - t_a))

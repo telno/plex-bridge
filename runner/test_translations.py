@@ -166,6 +166,15 @@ class MediaRoots(unittest.TestCase):
             R.MEDIA_DIRS = old
 
 
+class StaleRelay(unittest.TestCase):
+    def test_only_long_404_streak_is_stale(self):
+        self.assertFalse(R.relay_stale(None, 1000))
+        self.assertFalse(R.relay_stale({"n404": 2, "t404": 0}, 10000))      # too few
+        self.assertFalse(R.relay_stale({"n404": 5, "t404": 900}, 1000))     # too recent
+        self.assertFalse(R.relay_stale({"n404": 0, "t404": 0}, 10000))      # a 200 reset the streak
+        self.assertTrue(R.relay_stale({"n404": 3, "t404": 0}, 400))
+
+
 class Diff(unittest.TestCase):
     def test_diff_reports_replacements(self):
         d = R.argv_diff(["-a", "libx264", "-b"], ["-a", "h264_videotoolbox", "-allow_sw", "0", "-b"])

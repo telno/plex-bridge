@@ -195,6 +195,14 @@ def should_fallback(attempt, code, accel, killed_by, elapsed, cwd):
     (Plex removes it when it abandons the session; Popen(cwd=...) would then raise FileNotFoundError)."""
     return attempt == 1 and code != 0 and accel and not killed_by and elapsed < 15 and os.path.isdir(cwd)
 
+STALE_404_SECS, STALE_404_MIN = 300, 3
+
+def relay_stale(job, now):
+    """True when Plex has answered only 404 (it no longer knows the session) for STALE_404_SECS, at least
+    STALE_404_MIN times in a row. Plex normally SIGKILLs such a job; if it never does, an idle throttled
+    transcoder would otherwise hold one of the runner's job slots for hours (seen: 8 jobs for ~25 h -> 'busy')."""
+    return bool(job) and job.get("n404", 0) >= STALE_404_MIN and now - job.get("t404", now) >= STALE_404_SECS
+
 def summarize(argv):
     """Compact description of what a command line does: input decoders and output encoders per stream."""
     try: first_in = argv.index("-i")
@@ -308,6 +316,11 @@ class H(BaseHTTPRequestHandler):
                       headers={"X-Plex-Token": job["token"], "Content-Type": self.headers.get("Content-Type", "application/octet-stream")})
             resp = c.getresponse(); data = resp.read(); c.close()
             job["posts"] += 1; job["status"][str(resp.status)] = job["status"].get(str(resp.status), 0) + 1
+            if resp.status == 404:
+                if not job.get("n404"): job["t404"] = time.time()
+                job["n404"] = job.get("n404", 0) + 1
+            else:
+                job["n404"] = 0
         except Exception as e:
             job["errors"] += 1; job["last_error"] = str(e)
             log("RELAY ERROR (upstream) %s" % e); return self._deny(502, "relay error")
@@ -394,6 +407,13 @@ class H(BaseHTTPRequestHandler):
                 while not done.is_set():
                     try: r, _, _ = select.select([self.connection], [], [], 1.0)
                     except (OSError, ValueError): return
+                    if relay_stale(RELAYS.get(jobid), time.time()):
+                        killed_by.append("stale-session"); log("STALE job=%s: Plex answers 404 only; killing" % jobid)
+                        p = holder["proc"]
+                        if p:
+                            try: os.killpg(p.pid, signal.SIGTERM)
+                            except OSError: pass
+                        return
                     if r:
                         try: gone = self.connection.recv(1, socket.MSG_PEEK) == b""
                         except OSError: gone = True

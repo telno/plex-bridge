@@ -25,6 +25,34 @@ BENIGN_PMS = re.compile(r"Error muxing a packet|failed to rename file|Error subm
                         r"Error muxing|No such file or directory|non-existing PPS|decode_slice_header error|no frame!|SPS unavailable|"
                         r"error while decoding MB|concealing \d+ DC|"
                         r"ClientProfileExtra: missing or invalid type parameter", re.I)   # ffmpeg decode noise from damaged / mid-stream TS captures
+# TV theme music lives in the Plex config volume, which the runner deliberately cannot read; the stub then transcodes it in
+# software, which is cheap for audio. Only this exact shape of request is benign.
+THEME_INPUT = re.compile(r"/config/Library/Application Support/Plex Media Server/Metadata/TV Shows/[0-9a-f]/[0-9a-f]+\.bundle/"
+                         r"Contents/_combined/themes/tv\.plex\.agents\.[A-Za-z0-9._-]+")
+
+
+def is_theme_reject(e):
+    if e.get("event") != "reject": return False
+    argv = e.get("argv") or []
+    inputs = [b for a, b in zip(argv, argv[1:]) if a == "-i"]
+    if len(inputs) != 1 or not THEME_INPUT.fullmatch(inputs[0]): return False
+    codecs = [b for a, b in zip(argv, argv[1:]) if re.match(r"-(codec|c|vcodec|acodec)(:|$)", a)]
+    if "libmp3lame" not in codecs or set(codecs) - {"mp3", "libmp3lame"}: return False
+    if [a for a in argv if a.startswith("/")] != inputs: return False      # no other absolute path
+    return e.get("reason") == "path not allowed: " + inputs[0][:120]      # the runner truncates the path
+
+
+def split_theme_rejects(others, stubfb):
+    """Separate theme-music rejects, and the one stub fallback each of them caused, from real anomalies."""
+    benign = [e for e in others if is_theme_reject(e)]
+    fallbacks = list(stubfb)
+    for e in benign:
+        at = datetime.strptime(e["ts"], "%Y-%m-%dT%H:%M:%S%z")
+        for line in fallbacks:
+            if "'rejected: %s'" % e["reason"] not in line: continue
+            if abs((datetime.strptime(line[:19], "%Y-%m-%dT%H:%M:%S").astimezone() - at).total_seconds()) <= 5:
+                fallbacks.remove(line); break
+    return [e for e in others if e not in benign], fallbacks, benign
 
 
 def run(cmd, timeout=30):
@@ -140,6 +168,7 @@ def main():
             "video_modes": dict(Counter(str(j.get("run_summary", {}).get("video")) for j in jobs))}
     errs, benign = pms_errors(since)
     stubfb = stub_fallbacks(since)
+    others, stubfb, theme = split_theme_rejects(others, stubfb)
     h = health()
 
     reasons = []
@@ -155,7 +184,7 @@ def main():
     if h["transcoders_over_1h"]: reasons.append("%d transcoder(s) running over an hour" % len(h["transcoders_over_1h"]))
 
     d = {"window": {"since": since.isoformat(), "until": until.isoformat()}, "perf": perf, "failed_jobs": failed, "other_events": others,
-         "relay_problems": relay_bad, "stub_fallbacks": stubfb, "pms_errors": errs.most_common(12), "pms_benign_errors_ignored": benign,
+         "relay_problems": relay_bad, "stub_fallbacks": stubfb, "benign_theme_rejects": len(theme), "pms_errors": errs.most_common(12), "pms_benign_errors_ignored": benign,
          "health": h, "reasons": reasons, "clean": not reasons}
     if args.json:
         os.makedirs(os.path.dirname(os.path.abspath(args.json)), exist_ok=True); open(args.json, "w").write(json.dumps(d, indent=2, default=str))
@@ -164,7 +193,8 @@ def main():
     md += ["- " + r for r in reasons] or ["- no failed jobs, fallbacks, rejects, relay problems or unexpected Plex errors"]
     md += ["", "Jobs: %d; video modes: %s; avg CPU (jobs >20 s): %s cores; max GPU util: %s%%" % (
         perf["jobs"], perf["video_modes"], perf["avg_cpu_cores"], perf["max_gpu_util"]),
-        "Rewrites: %s" % (perf["transforms"] or "none"), "Health: %s" % h["container"] + ", runner " + h["runner"] + ", Plex " + h["pms_identity"]]
+        "Rewrites: %s" % (perf["transforms"] or "none"),
+        "Ignored as benign: %d theme-music reject(s) (software fallback)" % len(theme), "Health: %s" % h["container"] + ", runner " + h["runner"] + ", Plex " + h["pms_identity"]]
     text = "\n".join(md) + "\n"
     if args.markdown: open(args.markdown, "w").write(text)
     else: print(text)

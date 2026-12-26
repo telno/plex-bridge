@@ -257,6 +257,10 @@ Not tested: Docker Desktop, Apple Silicon, TrueHD (shares the EAE path with E-AC
 * The transcode dir lives in this project (`transcode/`); Plex cleans finished sessions.
 * Addresses such as `192.168.148.2` in logs and examples are the container network's and differ per engine and install.
 
+## Start at login
+
+`./setup-host.sh` installs a launchd job (`local.plex-start`) that runs `ops/start-plex.sh` at login. It waits for every `PLEX_MEDIA_DIRS` root to exist and for the engine to answer, then runs `docker start plex`. `restart: unless-stopped` is not enough on its own: an encrypted external volume can unlock after the engine has already tried to start the container, and a container that failed to start is not retried. Log: `runner/start-plex.out`. It also starts a container you had stopped by hand, at the next login.
+
 ## Daily review (optional)
 
 `./setup-host.sh --daily-review` installs a launchd job (`local.plex-daily-review`) that runs `ops/daily-review.sh --scheduled` at 04:17 each day. The script skips itself until 70 h have passed since the last completed review, so it effectively runs every 3rd day (set `REVIEW_EVERY_HOURS` in the plist's environment to change this, e.g. `22` for daily; running the script without `--scheduled` always reviews):

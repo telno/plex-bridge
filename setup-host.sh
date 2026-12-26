@@ -94,6 +94,8 @@ PORT="$(getv PLEX_RUNNER_PORT)"; PORT="${PORT:-32499}"
 curl -sf "http://127.0.0.1:$PORT/health" >/dev/null && echo "runner is up on 127.0.0.1:$PORT" || { echo "runner did not start; see runner/runner.out and runner/logs/runner.log"; exit 1; }
 # It owns :32400 on the Mac. If an older container still publishes 32400 it retries every 10 s until `docker compose up -d`.
 render local.plex-ipbridge; echo "installed plex-ipbridge (listens on :32400; log: runner/ipbridge.out)"
+# Starts the container at login once the media volumes are mounted (they can unlock after the engine starts).
+render local.plex-start; echo "installed plex-start (log: runner/start-plex.out)"
 
 if [ "${1:-}" = "--daily-review" ]; then
   [ -f ops/mail.conf ] || { cp ops/mail.conf.example ops/mail.conf; chmod 600 ops/mail.conf; echo "created ops/mail.conf: edit MAIL_TO / MAIL_FROM to enable email reports"; }
